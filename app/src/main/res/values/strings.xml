@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Learnit</string>
+    <string name="reminder_channel">Daily reminder</string>
+    <string name="reminder_channel_desc">A daily nudge when reviews are waiting</string>
+</resources>

@@ -1,0 +1,37 @@
+# Gradle / build outputs
+.gradle/
+build/
+**/build/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Local settings and secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+google-services.json
+.env
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.navigation/
+
+# 
+CLAUDE.md
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Packages (APKs go to GitHub Releases, not the repo)
+*.apk
+*.aab
+
+# Logs
+*.log
