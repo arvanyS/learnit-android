@@ -1,5 +1,6 @@
 # Learnit
 
+[![Android CI](https://github.com/arvanyS/learnit-android/actions/workflows/android.yml/badge.svg)](https://github.com/arvanyS/learnit-android/actions/workflows/android.yml)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-34A853?logo=android&logoColor=white)
