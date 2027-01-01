@@ -14,26 +14,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mctech.learnit.data.AppSettings
 import com.mctech.learnit.data.ThemeMode
 import com.mctech.learnit.knowledges.ui.AppViewModel
+import com.mctech.learnit.reminder.ReminderKind
+import com.mctech.learnit.reminder.Reminders
 import com.mctech.learnit.ui.AppNavHost
 import com.mctech.learnit.ui.theme.LearnitTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val knowledges: AppViewModel by viewModels()
 
-    /** Bumped to open Knowledges. */
-    private val openKnowledges = mutableIntStateOf(0)
+    /** Module opened from a notification. */
+    private val openModule = mutableStateOf<ReminderKind?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
-        val settingsFlow = (application as LearnitApp).container.settings.settings
+        val container = (application as LearnitApp).container
+        val settingsFlow = container.settings.settings
+        container.appScope.launch { Reminders.scheduleAll(applicationContext) }
 
         setContent {
             val settings: AppSettings? by settingsFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -53,7 +58,11 @@ class MainActivity : ComponentActivity() {
             }
             LearnitTheme(darkTheme = dark, dynamicColor = s.dynamicColor) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AppNavHost(knowledges = { knowledges }, openKnowledges = openKnowledges.intValue)
+                    AppNavHost(
+                        knowledges = { knowledges },
+                        openModule = openModule.value,
+                        onModuleOpened = { openModule.value = null },
+                    )
                 }
             }
         }
@@ -70,11 +79,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_KNOWLEDGES, false) == true) openKnowledges.intValue++
+        val name = intent?.getStringExtra(EXTRA_OPEN) ?: return
+        openModule.value = ReminderKind.entries.firstOrNull { it.name == name }
     }
 
     companion object {
-        const val EXTRA_KNOWLEDGES = "open_knowledges"
+        const val EXTRA_OPEN = "open_module"
         private val LightScrim = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
         private val DarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }

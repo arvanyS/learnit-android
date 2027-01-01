@@ -1,4 +1,4 @@
-package com.mctech.learnit.knowledges.ui
+package com.mctech.learnit.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -6,7 +6,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import com.mctech.learnit.ui.theme.darker
 
 /** Item colors. */
 object Palette {

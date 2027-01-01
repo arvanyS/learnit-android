@@ -81,9 +81,7 @@ fun HomeScreen(knowledges: AppViewModel, onWords: () -> Unit, onKnowledges: () -
     val vm = appViewModel { c -> HomeViewModel(c.repository) }
     val words by vm.words.collectAsStateWithLifecycle()
     val data = knowledges.data
-    val (reviews, learn) = remember(data, knowledges.today, knowledges.settings.showMissed) {
-        Schedule.pendingToday(data, knowledges.today, knowledges.settings.showMissed)
-    }
+    val todo = Schedule.pending(knowledges.index, knowledges.today).size
 
     Scaffold(
         topBar = { AppTopBar(title = "Learnit", onBack = null,
@@ -114,7 +112,6 @@ fun HomeScreen(knowledges: AppViewModel, onWords: () -> Unit, onKnowledges: () -
                 art = { WordsArt() },
                 onClick = onWords,
             )
-            val todo = reviews + learn
             HomeCard(
                 title = "Knowledges",
                 tag = "Spaced repetition",

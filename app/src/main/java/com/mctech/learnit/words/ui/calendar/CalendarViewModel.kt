@@ -3,6 +3,7 @@ package com.mctech.learnit.words.ui.calendar
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mctech.learnit.data.SettingsRepository
 import com.mctech.learnit.ui.common.CalendarMode
 import com.mctech.learnit.ui.common.CalendarText
 import com.mctech.learnit.ui.common.GridCell
@@ -21,16 +22,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class CalendarUiState(
     val today: Long,
-    val mode: CalendarMode,
     val selectedDay: Long,
     val month: YearMonth,
     val dayBoxes: List<DueBox>,
@@ -39,16 +39,17 @@ data class CalendarUiState(
     val totalActive: Int,
 )
 
-private data class Selection(val mode: CalendarMode, val day: Long?, val month: YearMonth?)
+private data class Selection(val day: Long?, val month: YearMonth?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     private val repo: LeitnerRepository,
+    private val settings: SettingsRepository,
     savedState: SavedStateHandle,
 ) : ViewModel() {
     private val deckId: Long = checkNotNull(savedState["deckId"])
 
-    private val selection = MutableStateFlow(Selection(CalendarMode.DAY, null, null))
+    private val selection = MutableStateFlow(Selection(null, null))
     private val today: StateFlow<Long> = DayClock.todayFlow()
         .stateIn(viewModelScope, SharingStarted.Eagerly, DayClock.today())
 
@@ -85,7 +86,6 @@ class CalendarViewModel(
         }
         CalendarUiState(
             today = t,
-            mode = sel.mode,
             selectedDay = selected,
             month = ym,
             dayBoxes = idx.dueBoxesOn(selected, t),
@@ -97,12 +97,12 @@ class CalendarViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Mode for the top bar toggle. */
-    val mode: StateFlow<CalendarMode> = selection.map { it.mode }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, CalendarMode.DAY)
+    /** Saved mode; null while loading. */
+    val mode: StateFlow<CalendarMode?> = settings.settings.map { it.wordsCalendarMode }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setMode(mode: CalendarMode) {
-        selection.value = selection.value.copy(mode = mode)
+        viewModelScope.launch { settings.setWordsCalendarMode(mode) }
     }
 
     fun selectDay(day: Long) {

@@ -18,7 +18,7 @@ An offline Android app for learning with spaced repetition. **Words** teaches vo
 ## Features
 
 ### Words: Leitner flashcards
-- **Decks** for each language or topic, each with its own emoji and color.
+- **Decks** for each language or topic, each with its own emoji, color and number of boxes.
 - **Bulk import:** paste one `word, meaning` pair per line. The app detects duplicates and invalid lines before saving. Add `, 1` at the end of a line to only ask word → meaning.
 - **Leitner boxes:** 8 boxes by default (up to 15). A correct answer moves the word up a box; a wrong answer sends it back to Box 1. Words that pass the last box are marked *Learned*.
 - **Typed answers with forgiving checking:** case, accents, punctuation and text in parentheses are ignored. Any one of several meanings is accepted, and small typos count as *almost*.
@@ -33,11 +33,11 @@ An offline Android app for learning with spaced repetition. **Words** teaches vo
 - **Review schedule:** reviews come after 1, 3, 7, 15, 30, 60, 120 and 240 days. The number of reviews can be raised to 12 per set or per category.
 - **✓ / ✗ marking:** ✓ keeps the schedule going, ✗ restarts the set from today. Remember every review and the set is *mastered* 🏆.
 - **Categories** with emoji and color, plus one-off reviews for single dates.
-- **Calendar, day list and Focus mode**, with tracking of missed reviews.
+- **Calendar, day list and Focus mode.** Reviews left unmarked when the day ends count as remembered, but not toward the streak or recall rate.
 - **Stats:** mastered sets, daily streak and recall rate.
 
 ### General
-- Daily reminder notification at a time you choose; it is rescheduled after a reboot.
+- Separate daily reminders for Words and Knowledges at the exact time you choose, listing what is due per deck or category.
 - System, light and dark theme.
 - Backup and restore of all data to a single JSON file.
 - Fully offline: no account, no ads, no tracking.
@@ -70,8 +70,8 @@ app/src/main/java/com/mctech/learnit/
 │   └── ui/         #   Decks, boxes, review, calendar screens
 ├── knowledges/     # Spaced-repetition module
 │   ├── data/       #   Models, review schedule, rich text
-│   ├── reminder/   #   Daily notification scheduling
 │   └── ui/         #   Calendar, library, editor, categories
+├── reminder/       # Daily notifications for both modules
 ├── ui/             # App shell: home, settings, theme, navigation
 └── data/           # Settings repository (DataStore)
 ```

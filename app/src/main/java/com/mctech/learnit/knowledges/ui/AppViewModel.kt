@@ -11,30 +11,32 @@ import com.mctech.learnit.knowledges.data.AppSettings
 import com.mctech.learnit.knowledges.data.Category
 import com.mctech.learnit.knowledges.data.DayItem
 import com.mctech.learnit.knowledges.data.DayLayout
+import com.mctech.learnit.knowledges.data.HomeTab
 import com.mctech.learnit.knowledges.data.ItemKind
+import com.mctech.learnit.knowledges.data.LibSort
+import com.mctech.learnit.knowledges.data.LibStatus
 import com.mctech.learnit.knowledges.data.ManualReview
 import com.mctech.learnit.knowledges.data.NO_CATEGORY_COLOR
 import com.mctech.learnit.knowledges.data.RichText
 import com.mctech.learnit.knowledges.data.TextMark
 import com.mctech.learnit.knowledges.data.withCategoryDefaults
 import com.mctech.learnit.knowledges.data.PastCycle
+import com.mctech.learnit.knowledges.data.RESULT_AUTO
 import com.mctech.learnit.knowledges.data.RESULT_FAIL
 import com.mctech.learnit.knowledges.data.RESULT_OK
 import com.mctech.learnit.knowledges.data.Repository
 import com.mctech.learnit.knowledges.data.Schedule
 import com.mctech.learnit.knowledges.data.Status
 import com.mctech.learnit.knowledges.data.StudySet
-import com.mctech.learnit.knowledges.reminder.Reminders
+import com.mctech.learnit.reminder.ReminderKind
+import com.mctech.learnit.reminder.Reminders
 import com.mctech.learnit.ui.common.CalendarMode
+import com.mctech.learnit.ui.theme.Palette
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-
-enum class HomeTab { CALENDAR, LIBRARY }
-enum class LibStatus { ALL, DUE, LEARNING, MASTERED, RESTARTED }
-enum class LibSort { NEXT, NAME, PROGRESS, NEWEST }
 
 sealed interface Screen {
     data object Home : Screen
@@ -54,7 +56,7 @@ data class UiMessage(val text: String, val undo: (() -> Unit)? = null)
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(app)
 
-    var data by mutableStateOf(repo.load())
+    var data by mutableStateOf(Schedule.settleMissed(repo.load(), LocalDate.now()))
         private set
     var index by mutableStateOf(Schedule.buildIndex(data))
         private set
@@ -65,26 +67,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val backStack = mutableStateListOf<Screen>(Screen.Home)
     val screen: Screen get() = backStack.last()
-    var tab by mutableStateOf(HomeTab.CALENDAR)
-    var mode by mutableStateOf(CalendarMode.DAY)
     var selectedDay by mutableStateOf(today)
     var month by mutableStateOf(YearMonth.from(today))
-    /** Calendar category filter. */
-    var filter by mutableStateOf<Int?>(null)
     var search by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
-    /** Library filters. */
-    var libFilter by mutableStateOf<Int?>(null)
-    var libStatus by mutableStateOf(LibStatus.ALL)
-    var libSort by mutableStateOf(LibSort.NEXT)
     var detail by mutableStateOf<DetailRef?>(null)
+
+    // Saved view settings
+    var tab: HomeTab
+        get() = settings.tab
+        set(v) = updateSettings(settings.copy(tab = v))
+    var mode: CalendarMode
+        get() = settings.calendarMode
+        set(v) = updateSettings(settings.copy(calendarMode = v))
+    /** Calendar category filter. */
+    var filter: Int?
+        get() = settings.calendarFilter
+        set(v) = updateSettings(settings.copy(calendarFilter = v))
+    /** Library filters. */
+    var libFilter: Int?
+        get() = settings.libFilter
+        set(v) = updateSettings(settings.copy(libFilter = v))
+    var libStatus: LibStatus
+        get() = settings.libStatus
+        set(v) = updateSettings(settings.copy(libStatus = v))
+    var libSort: LibSort
+        get() = settings.libSort
+        set(v) = updateSettings(settings.copy(libSort = v))
 
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
 
     init {
         repo.save(data) // save migration
-        Reminders.schedule(app, settings)
     }
 
     fun toast(text: String) = say(text)
@@ -94,7 +109,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun commit(raw: AppData) {
-        val d = raw.withCategoryDefaults()
+        val d = Schedule.settleMissed(raw, today).withCategoryDefaults()
         data = d
         index = Schedule.buildIndex(d)
         repo.save(d)
@@ -105,6 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (now != today) {
             if (selectedDay == today) selectedDay = now
             today = now
+            commit(data)
         }
     }
 
@@ -155,14 +171,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         detail = DetailRef(item.kind == ItemKind.MANUAL, item.setId)
     }
 
-    fun matches(categoryId: Int?): Boolean = filter == null || filter == categoryId
-
     fun itemsFor(date: LocalDate): List<DayItem> =
         index[date].orEmpty().let { list -> if (filter == null) list else list.filter { it.categoryId == filter } }
-
-    fun missed(): List<DayItem> =
-        if (!settings.showMissed) emptyList()
-        else Schedule.overdue(data, today).filter { matches(it.categoryId) }
 
     fun set(id: Int): StudySet? = data.sets.find { it.id == id }
     fun manual(id: Int): ManualReview? = data.manualReviews.find { it.id == id }
@@ -177,9 +187,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val used = data.categories.map { it.color }.toSet()
         return Palette.colors.firstOrNull { it !in used } ?: Palette.colors[data.categories.size % Palette.colors.size]
     }
-
-    fun usage(categoryId: Int): Int =
-        data.sets.count { it.categoryId == categoryId } + data.manualReviews.count { it.categoryId == categoryId }
 
     /** Marks remembered or forgotten. */
     fun mark(item: DayItem, ok: Boolean, quiet: Boolean = false) {
@@ -204,14 +211,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             val cs = set.currentStart
-            if (set.results.keys.any { it > cs }) {
+            if (set.results.any { (day, r) -> day > cs && r != RESULT_AUTO }) {
                 say("Can't change it — reviews of the new round are already marked.")
                 return
             }
             val restored = set.copy(
                 pastCycles = set.pastCycles.dropLast(1),
                 cycleStart = last.start,
-                results = set.results - key,
+                results = set.results.filterKeys { it <= cs } - key,
             )
             if (ok) {
                 replaceSet(restored.copy(results = restored.results + (key to RESULT_OK)))
@@ -224,17 +231,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         if (ok || item.kind == ItemKind.LEARN) {
-            var res = if (set.results[key] == RESULT_OK) set.results - key else set.results + (key to RESULT_OK)
-            if (res[key] == RESULT_OK && item.kind == ItemKind.REVIEW) {
-                // Also settle older open reviews.
-                val since = Schedule.parse(data.trackSince) ?: today
-                Schedule.marks(set)
-                    .filter {
-                        it.current && it.kind == ItemKind.REVIEW && it.status == Status.PENDING &&
-                            it.date.isBefore(item.date) && !it.date.isBefore(since)
-                    }
-                    .forEach { res = res + (it.date.toString() to RESULT_OK) }
-            }
+            val res = if (set.results[key] == RESULT_OK) set.results - key else set.results + (key to RESULT_OK)
             replaceSet(set.copy(results = res))
             if (res[key] == RESULT_OK && item.isLastReview) {
                 say("🏆 “${set.name}” mastered — all ${item.steps} reviews done!")
@@ -398,10 +395,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val old = settings
         settings = s
         repo.saveSettings(s)
-        if (old.reminderOn != s.reminderOn || old.reminderHour != s.reminderHour ||
-            old.reminderMinute != s.reminderMinute
-        ) {
-            Reminders.schedule(getApplication(), s)
+        if (old.reminder != s.reminder) {
+            Reminders.onConfigChanged(getApplication(), ReminderKind.KNOWLEDGES, s.reminder)
         }
     }
 

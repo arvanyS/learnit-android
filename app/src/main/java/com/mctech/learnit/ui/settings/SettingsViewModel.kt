@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.mctech.learnit.data.AppSettings
 import com.mctech.learnit.data.SettingsRepository
 import com.mctech.learnit.data.ThemeMode
+import com.mctech.learnit.reminder.ReminderConfig
+import com.mctech.learnit.reminder.ReminderKind
+import com.mctech.learnit.reminder.Reminders
 import com.mctech.learnit.words.data.backup.BackupFile
 import com.mctech.learnit.words.data.backup.BackupManager
 import java.io.IOException
@@ -54,6 +57,11 @@ class SettingsViewModel(
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settingsRepo.setThemeMode(mode) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepo.setDynamicColor(enabled) }
     fun setAutoAdvance(enabled: Boolean) = viewModelScope.launch { settingsRepo.setAutoAdvance(enabled) }
+
+    fun setWordsReminder(config: ReminderConfig) = viewModelScope.launch {
+        settingsRepo.setWordsReminder(config)
+        Reminders.onConfigChanged(context, ReminderKind.WORDS, config)
+    }
 
     /** Exports both modules. */
     fun exportAll(uri: Uri, knowledgesJson: String, knowledgesSets: Int) = runBusy {

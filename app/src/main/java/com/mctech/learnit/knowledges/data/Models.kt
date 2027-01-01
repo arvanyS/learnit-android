@@ -1,10 +1,14 @@
 package com.mctech.learnit.knowledges.data
 
+import com.mctech.learnit.reminder.ReminderConfig
+import com.mctech.learnit.ui.common.CalendarMode
 import kotlinx.serialization.Serializable
 
 /** Mark results. */
 const val RESULT_OK = 1
 const val RESULT_FAIL = -1
+/** Unmarked past review, counted as remembered. */
+const val RESULT_AUTO = 2
 
 /** Item color without a category. */
 const val NO_CATEGORY_COLOR: Long = 0xFF8C93A8
@@ -82,6 +86,13 @@ data class AppData(
     }
 }
 
+/** True if another item has this name. */
+fun AppData.isNameTaken(name: String, exceptId: Int?): Boolean {
+    val n = name.trim()
+    return sets.any { it.id != exceptId && it.name.trim().equals(n, ignoreCase = true) } ||
+        manualReviews.any { it.id != exceptId && it.name.trim().equals(n, ignoreCase = true) }
+}
+
 /** Applies category color and reviews. */
 fun AppData.withCategoryDefaults(): AppData {
     val byId = categories.associateBy { it.id }
@@ -113,11 +124,12 @@ val DEFAULT_CATEGORIES: List<Pair<String, String>> = listOf(
 /** Day layout. */
 enum class DayLayout { CARDS, COMPACT, GRID, FOCUS }
 
+enum class HomeTab { CALENDAR, LIBRARY }
+enum class LibStatus { ALL, DUE, LEARNING, MASTERED, RESTARTED }
+enum class LibSort { NEXT, NAME, PROGRESS, NEWEST }
+
 data class AppSettings(
-    val reminderOn: Boolean = false,
-    val reminderHour: Int = 20,
-    val reminderMinute: Int = 0,
-    val showMissed: Boolean = true,
+    val reminder: ReminderConfig = ReminderConfig(),
     val dayLayout: DayLayout = DayLayout.CARDS,
     /** Library layout (no Focus). */
     val libraryLayout: DayLayout = DayLayout.CARDS,
@@ -125,4 +137,12 @@ data class AppSettings(
     val hideDone: Boolean = false,
     /** Folded group keys. */
     val collapsed: Set<String> = emptySet(),
+    val tab: HomeTab = HomeTab.CALENDAR,
+    val calendarMode: CalendarMode = CalendarMode.DAY,
+    /** Calendar category filter. */
+    val calendarFilter: Int? = null,
+    /** Library filters. */
+    val libFilter: Int? = null,
+    val libStatus: LibStatus = LibStatus.ALL,
+    val libSort: LibSort = LibSort.NEXT,
 )

@@ -24,7 +24,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mctech.learnit.knowledges.ui.AppRoot
 import com.mctech.learnit.knowledges.ui.AppViewModel
-import com.mctech.learnit.knowledges.ui.categories.CategoriesScreen
+import com.mctech.learnit.reminder.ReminderKind
 import com.mctech.learnit.ui.common.LocalSnack
 import com.mctech.learnit.ui.common.LocalSnackbar
 import com.mctech.learnit.ui.home.HomeScreen
@@ -39,7 +39,6 @@ import kotlinx.coroutines.launch
 private object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
-    const val CATEGORIES = "categories"
     const val WORDS = "words"
     const val KNOWLEDGES = "knowledges"
     const val DECK = "deck/{deckId}"
@@ -70,7 +69,7 @@ private fun NavHostController.back(from: NavBackStackEntry) {
 }
 
 @Composable
-fun AppNavHost(knowledges: () -> AppViewModel, openKnowledges: Int) {
+fun AppNavHost(knowledges: () -> AppViewModel, openModule: ReminderKind?, onModuleOpened: () -> Unit) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -83,11 +82,17 @@ fun AppNavHost(knowledges: () -> AppViewModel, openKnowledges: Int) {
         }
     }
 
-    LaunchedEffect(openKnowledges) {
-        if (openKnowledges > 0) nav.navigate(Routes.KNOWLEDGES) {
+    LaunchedEffect(openModule) {
+        val route = when (openModule) {
+            null -> return@LaunchedEffect
+            ReminderKind.KNOWLEDGES -> Routes.KNOWLEDGES
+            ReminderKind.WORDS -> Routes.WORDS
+        }
+        nav.navigate(route) {
             popUpTo(Routes.HOME)
             launchSingleTop = true
         }
+        onModuleOpened()
     }
 
     CompositionLocalProvider(LocalSnackbar provides snackbar, LocalSnack provides snack) {
@@ -111,10 +116,8 @@ fun AppNavHost(knowledges: () -> AppViewModel, openKnowledges: Int) {
                 SettingsScreen(
                     knowledges = knowledges(),
                     onBack = { nav.back(e) },
-                    onCategories = { nav.go(e, Routes.CATEGORIES) },
                 )
             }
-            composable(Routes.CATEGORIES) { e -> CategoriesScreen(knowledges(), onBack = { nav.back(e) }) }
 
             // Knowledges
             composable(Routes.KNOWLEDGES) { e ->

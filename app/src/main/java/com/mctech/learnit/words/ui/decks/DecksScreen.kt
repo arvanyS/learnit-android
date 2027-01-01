@@ -61,13 +61,14 @@ import com.mctech.learnit.ui.common.SettingsButton
 import com.mctech.learnit.ui.common.ThinProgressBar
 import com.mctech.learnit.ui.common.rememberPressScale
 import com.mctech.learnit.ui.common.scaleBy
+import com.mctech.learnit.ui.theme.deckColor
 import com.mctech.learnit.ui.theme.deckGradient
-import com.mctech.learnit.words.data.DeckEntity
 import com.mctech.learnit.words.data.DeckWithStats
+import com.mctech.learnit.words.ui.components.BoxPill
 
 private sealed interface EditorTarget {
     data object New : EditorTarget
-    data class Edit(val deck: DeckEntity) : EditorTarget
+    data class Edit(val item: DeckWithStats) : EditorTarget
 }
 
 @Composable
@@ -131,7 +132,7 @@ fun DecksScreen(
                     DeckCard(
                         item = item,
                         onClick = { onOpenDeck(item.deck.id) },
-                        onEdit = { editor = EditorTarget.Edit(item.deck) },
+                        onEdit = { editor = EditorTarget.Edit(item) },
                         onDelete = { toDelete = item },
                         modifier = Modifier.animateItem(),
                     )
@@ -140,17 +141,24 @@ fun DecksScreen(
         }
     }
 
+    fun colorsExcept(id: Long?) = decks.orEmpty().filter { it.deck.id != id }.map { deckColor(it.deck.colorIndex) }
     when (val target = editor) {
         null -> Unit
         EditorTarget.New -> DeckEditorDialog(
-            deck = null,
+            item = null,
+            usedColors = colorsExcept(null),
             onDismiss = { editor = null },
-            onSave = { name, emoji, color -> vm.createDeck(name, emoji, color); editor = null },
+            onSave = { name, emoji, color, boxes -> vm.createDeck(name, emoji, color, boxes); editor = null },
         )
         is EditorTarget.Edit -> DeckEditorDialog(
-            deck = target.deck,
+            item = target.item,
+            usedColors = colorsExcept(target.item.deck.id),
             onDismiss = { editor = null },
-            onSave = { name, emoji, color -> vm.updateDeck(target.deck, name, emoji, color); editor = null },
+            onDelete = { toDelete = target.item },
+            onSave = { name, emoji, color, boxes ->
+                vm.updateDeck(target.item.deck, name, emoji, color, boxes)
+                editor = null
+            },
         )
     }
 
@@ -161,7 +169,7 @@ fun DecksScreen(
             title = { Text("Delete “${item.deck.name}”?") },
             text = { Text("All ${item.totalCards} words and their progress will be removed. This cannot be undone.") },
             confirmButton = {
-                TextButton(onClick = { vm.deleteDeck(item.deck.id); toDelete = null }) {
+                TextButton(onClick = { vm.deleteDeck(item.deck.id); toDelete = null; editor = null }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -202,16 +210,23 @@ private fun DeckCard(
             ) { Text(item.deck.emoji, fontSize = 28.sp) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.deck.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.topDueBox > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        BoxPill(item.topDueBox)
+                    }
+                }
                 Text(
-                    item.deck.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "${item.totalCards} words · ${item.learnedCards} learned",
+                    "${item.totalCards} ${if (item.totalCards == 1) "word" else "words"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f),
                 )

@@ -51,12 +51,10 @@ import com.mctech.learnit.knowledges.data.ItemKind
 import com.mctech.learnit.knowledges.data.Status
 import com.mctech.learnit.knowledges.ui.AppViewModel
 import com.mctech.learnit.knowledges.ui.Dates
-import com.mctech.learnit.knowledges.ui.Palette
+import com.mctech.learnit.ui.theme.Palette
 import com.mctech.learnit.knowledges.ui.components.CategoryFilterButton
 import com.mctech.learnit.knowledges.ui.components.CategoryGroup
 import com.mctech.learnit.knowledges.ui.components.CategoryGroupCard
-import com.mctech.learnit.knowledges.ui.components.MISSED_KEY
-import com.mctech.learnit.knowledges.ui.components.MissedCard
 import com.mctech.learnit.knowledges.ui.components.RowActions
 import com.mctech.learnit.knowledges.ui.components.ToolButton
 import com.mctech.learnit.knowledges.ui.components.groupByCategory
@@ -113,17 +111,16 @@ fun CalendarTab(vm: AppViewModel) {
         ) {
             val day = vm.selectedDay
             val items = vm.itemsFor(day)
-            val missed = if (day == vm.today) vm.missed().size else 0
             val empty = vm.data.sets.isEmpty() && vm.data.manualReviews.isEmpty()
             SummaryStrip(
-                summarize(day, vm.today, items, missed, empty),
+                summarize(day, vm.today, items, empty),
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             )
         }
     }
 }
 
-private fun summarize(day: LocalDate, today: LocalDate, items: List<DayItem>, missed: Int, empty: Boolean): Summary {
+private fun summarize(day: LocalDate, today: LocalDate, items: List<DayItem>, empty: Boolean): Summary {
     val reviews = items.filter { it.isReviewLike }
     val learn = items.count { it.kind == ItemKind.LEARN }
     val learnPending = items.count { it.kind == ItemKind.LEARN && it.status == Status.PENDING }
@@ -147,15 +144,15 @@ private fun summarize(day: LocalDate, today: LocalDate, items: List<DayItem>, mi
             }
         }
         day == today -> {
-            val pending = reviews.count { it.status == Status.PENDING && it.current } + missed
+            val pending = reviews.count { it.status == Status.PENDING && it.current }
             when {
                 empty -> Summary("✍️", "Nothing here yet", "Tap + to add your first learning set.", null)
-                items.isEmpty() && missed == 0 -> Summary("😌", "Free day", "Nothing is scheduled for today.", null)
+                items.isEmpty() -> Summary("😌", "Free day", "Nothing is scheduled for today.", null)
                 pending == 0 && learnPending > 0 -> Summary(
                     "📖",
                     "$learnPending new to learn",
                     "Study today's new ${if (learnPending == 1) "set" else "sets"}, then tap ✓.",
-                    if (items.isEmpty()) 0f else done.toFloat() / items.size,
+                    done.toFloat() / items.size,
                 )
                 pending == 0 -> Summary("🎉", "All caught up!", "Everything for today is marked. See you tomorrow.", 1f)
                 else -> Summary(
@@ -163,9 +160,9 @@ private fun summarize(day: LocalDate, today: LocalDate, items: List<DayItem>, mi
                     "$pending to review",
                     buildString {
                         if (learn > 0) append("$learn new · ")
-                        append("$done of ${items.size + missed} done")
+                        append("$done of ${items.size} done")
                     },
-                    if (items.size + missed == 0) 0f else done.toFloat() / (items.size + missed),
+                    done.toFloat() / items.size,
                 )
             }
         }
@@ -188,17 +185,14 @@ private fun summarize(day: LocalDate, today: LocalDate, items: List<DayItem>, mi
 /** Day items after hiding done. */
 private class DayGroups(
     val all: List<DayItem>,
-    val missed: List<DayItem>,
     val groups: List<Pair<CategoryGroup, Int>>,
     val hidden: Int,
 ) {
-    val keys: List<String>
-        get() = (if (missed.isNotEmpty()) listOf(MISSED_KEY) else emptyList()) + groups.map { it.first.key }
+    val keys: List<String> get() = groups.map { it.first.key }
 }
 
 private fun dayGroups(vm: AppViewModel, day: LocalDate): DayGroups {
     val items = vm.itemsFor(day)
-    val missed = if (day == vm.today) vm.missed() else emptyList()
     val hide = vm.settings.hideDone
     val groups = groupByCategory(items, vm.data.categories).mapNotNull { g ->
         if (!hide) return@mapNotNull g to 0
@@ -206,10 +200,10 @@ private fun dayGroups(vm: AppViewModel, day: LocalDate): DayGroups {
         if (open.isEmpty()) null else CategoryGroup(g.key, g.category, g.manual, open) to g.items.size - open.size
     }
     val hidden = if (hide) items.count { it.status != Status.PENDING } else 0
-    return DayGroups(items, missed, groups, hidden)
+    return DayGroups(items, groups, hidden)
 }
 
-/** Missed + category groups. */
+/** Category groups. */
 private fun LazyListScope.dayContent(
     vm: AppViewModel,
     day: LocalDate,
@@ -219,18 +213,6 @@ private fun LazyListScope.dayContent(
 ) {
     val g = dayGroups(vm, day)
     val pad = Modifier.padding(horizontal = horizontalPadding.dp)
-    if (g.missed.isNotEmpty()) {
-        item(key = "missed") {
-            MissedCard(
-                items = g.missed,
-                actions = actions,
-                style = layout,
-                collapsed = vm.isCollapsed(MISSED_KEY),
-                onToggle = { vm.toggleCollapsed(MISSED_KEY) },
-                modifier = pad.animateItem(),
-            )
-        }
-    }
     g.groups.forEach { (group, hiddenDone) ->
         item(key = "g-$day-${group.key}") {
             CategoryGroupCard(
@@ -246,7 +228,7 @@ private fun LazyListScope.dayContent(
             )
         }
     }
-    if (g.all.isEmpty() && g.missed.isEmpty()) {
+    if (g.all.isEmpty()) {
         item(key = "empty-$day") {
             Text(
                 if (vm.filter != null) "Nothing in this category on this day." else "Nothing scheduled on this day.",

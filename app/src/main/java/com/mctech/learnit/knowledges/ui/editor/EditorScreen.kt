@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,11 +74,13 @@ import com.mctech.learnit.knowledges.data.Schedule
 import com.mctech.learnit.knowledges.ui.AppViewModel
 import com.mctech.learnit.knowledges.ui.Dates
 import com.mctech.learnit.knowledges.ui.EditorTarget
-import com.mctech.learnit.knowledges.ui.HomeTab
+import com.mctech.learnit.knowledges.data.HomeTab
+import com.mctech.learnit.knowledges.data.isNameTaken
+import kotlinx.coroutines.launch
 import com.mctech.learnit.knowledges.ui.categories.CategoryDialog
 import com.mctech.learnit.knowledges.ui.components.CategoryMenu
 import com.mctech.learnit.knowledges.ui.components.ReviewCountStepper
-import com.mctech.learnit.ui.theme.MissedAmber
+import com.mctech.learnit.ui.theme.WarningAmber
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -122,6 +125,13 @@ fun EditorScreen(vm: AppViewModel, target: EditorTarget, onClose: () -> Unit) {
 
     val initialName = remember(target) { name }
     val initialDetails = remember(target) { rich.text to rich.marks }
+    // Unchanged names stay valid.
+    val nameTaken = remember(name, vm.data) {
+        !name.trim().equals(initialName.trim(), ignoreCase = true) &&
+            vm.data.isNameTaken(name, editSet?.id ?: editManual?.id)
+    }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val dirty = name != initialName || rich.text != initialDetails.first || rich.marks != initialDetails.second ||
         ownReviews != editSet?.ownReviews
     fun close() { if (dirty) confirmDiscard = true else onClose() }
@@ -131,7 +141,11 @@ fun EditorScreen(vm: AppViewModel, target: EditorTarget, onClose: () -> Unit) {
     val dateChangedWithProgress = hasProgress && editSet!!.date != date.toString()
 
     fun save() {
-        if (name.isBlank()) { nameError = true; return }
+        if (name.isBlank() || nameTaken) {
+            nameError = name.isBlank()
+            scope.launch { scroll.animateScrollTo(0) }
+            return
+        }
         when {
             editSet != null -> vm.saveSet(editSet.id, name, date, categoryId, rich.text, rich.marks, ownReviews)
             editManual != null -> vm.saveManual(editManual.id, name, date, categoryId, rich.text, rich.marks)
@@ -174,7 +188,7 @@ fun EditorScreen(vm: AppViewModel, target: EditorTarget, onClose: () -> Unit) {
                 .padding(padding)
                 .fillMaxSize()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -204,10 +218,12 @@ fun EditorScreen(vm: AppViewModel, target: EditorTarget, onClose: () -> Unit) {
                 label = { Text("What are you learning?") },
                 placeholder = { Text(if (manualMode) "e.g. Mock exam" else "e.g. German verbs · Unit 3") },
                 singleLine = true,
-                isError = nameError,
-                supportingText = if (nameError) {
-                    { Text("Please enter a name.") }
-                } else null,
+                isError = nameError || nameTaken,
+                supportingText = when {
+                    nameTaken -> { { Text("This name already exists.") } }
+                    nameError -> { { Text("Please enter a name.") } }
+                    else -> null
+                },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().onFocusChanged { nameFocused = it.isFocused },
@@ -280,12 +296,12 @@ fun EditorScreen(vm: AppViewModel, target: EditorTarget, onClose: () -> Unit) {
                 }
                 AnimatedVisibility(dateChangedWithProgress) {
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Warning, null, tint = MissedAmber, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Warning, null, tint = WarningAmber, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "Changing the learning day clears this set's ✓/✗ history.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MissedAmber,
+                            color = WarningAmber,
                         )
                     }
                 }

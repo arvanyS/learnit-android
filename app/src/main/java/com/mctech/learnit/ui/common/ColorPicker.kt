@@ -1,4 +1,4 @@
-package com.mctech.learnit.knowledges.ui.editor
+package com.mctech.learnit.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,8 +34,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.mctech.learnit.knowledges.ui.Palette
-import com.mctech.learnit.knowledges.ui.toStored
+import com.mctech.learnit.ui.theme.Palette
+import com.mctech.learnit.ui.theme.toStored
 import kotlin.math.abs
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t

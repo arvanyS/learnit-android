@@ -1,7 +1,9 @@
 package com.mctech.learnit.knowledges.data
 
 import android.content.Context
-import com.mctech.learnit.knowledges.ui.Palette
+import com.mctech.learnit.reminder.ReminderConfig
+import com.mctech.learnit.ui.common.CalendarMode
+import com.mctech.learnit.ui.theme.Palette
 import java.time.LocalDate
 import kotlinx.serialization.json.Json
 
@@ -88,28 +90,46 @@ class Repository(context: Context) {
     }
 
     fun loadSettings(): AppSettings = AppSettings(
-        reminderOn = prefs.getBoolean(S_REMINDER, false),
-        reminderHour = prefs.getInt(S_HOUR, 20),
-        reminderMinute = prefs.getInt(S_MINUTE, 0),
-        showMissed = prefs.getBoolean(S_MISSED, true),
-        dayLayout = runCatching { DayLayout.valueOf(prefs.getString(S_LAYOUT, null) ?: "CARDS") }
-            .getOrDefault(DayLayout.CARDS),
-        libraryLayout = runCatching { DayLayout.valueOf(prefs.getString(S_LIB_LAYOUT, null) ?: "CARDS") }
-            .getOrDefault(DayLayout.CARDS).let { if (it == DayLayout.FOCUS) DayLayout.CARDS else it },
+        reminder = ReminderConfig(
+            on = prefs.getBoolean(S_REMINDER, false),
+            hour = prefs.getInt(S_HOUR, 20),
+            minute = prefs.getInt(S_MINUTE, 0),
+        ),
+        dayLayout = enumPref(S_LAYOUT, DayLayout.CARDS),
+        libraryLayout = enumPref(S_LIB_LAYOUT, DayLayout.CARDS)
+            .let { if (it == DayLayout.FOCUS) DayLayout.CARDS else it },
         hideDone = prefs.getBoolean(S_HIDE_DONE, false),
         collapsed = prefs.getStringSet(S_COLLAPSED, null)?.toSet() ?: emptySet(),
+        tab = enumPref(S_TAB, HomeTab.CALENDAR),
+        calendarMode = enumPref(S_MODE, CalendarMode.DAY),
+        calendarFilter = idPref(S_FILTER),
+        libFilter = idPref(S_LIB_FILTER),
+        libStatus = enumPref(S_LIB_STATUS, LibStatus.ALL),
+        libSort = enumPref(S_LIB_SORT, LibSort.NEXT),
     )
+
+    private inline fun <reified T : Enum<T>> enumPref(key: String, default: T): T {
+        val name = prefs.getString(key, null)
+        return enumValues<T>().firstOrNull { it.name == name } ?: default
+    }
+
+    private fun idPref(key: String): Int? = prefs.getInt(key, NO_ID).takeIf { it != NO_ID }
 
     fun saveSettings(s: AppSettings) {
         prefs.edit()
-            .putBoolean(S_REMINDER, s.reminderOn)
-            .putInt(S_HOUR, s.reminderHour)
-            .putInt(S_MINUTE, s.reminderMinute)
-            .putBoolean(S_MISSED, s.showMissed)
+            .putBoolean(S_REMINDER, s.reminder.on)
+            .putInt(S_HOUR, s.reminder.hour)
+            .putInt(S_MINUTE, s.reminder.minute)
             .putString(S_LAYOUT, s.dayLayout.name)
             .putString(S_LIB_LAYOUT, s.libraryLayout.name)
             .putBoolean(S_HIDE_DONE, s.hideDone)
             .putStringSet(S_COLLAPSED, s.collapsed.toSet())
+            .putString(S_TAB, s.tab.name)
+            .putString(S_MODE, s.calendarMode.name)
+            .putInt(S_FILTER, s.calendarFilter ?: NO_ID)
+            .putInt(S_LIB_FILTER, s.libFilter ?: NO_ID)
+            .putString(S_LIB_STATUS, s.libStatus.name)
+            .putString(S_LIB_SORT, s.libSort.name)
             .apply()
     }
 
@@ -120,10 +140,16 @@ class Repository(context: Context) {
         private const val S_REMINDER = "s_reminder"
         private const val S_HOUR = "s_hour"
         private const val S_MINUTE = "s_minute"
-        private const val S_MISSED = "s_missed"
         private const val S_LAYOUT = "s_layout"
         private const val S_HIDE_DONE = "s_hide_done"
         private const val S_LIB_LAYOUT = "s_lib_layout"
         private const val S_COLLAPSED = "s_collapsed"
+        private const val S_TAB = "s_tab"
+        private const val S_MODE = "s_mode"
+        private const val S_FILTER = "s_filter"
+        private const val S_LIB_FILTER = "s_lib_filter"
+        private const val S_LIB_STATUS = "s_lib_status"
+        private const val S_LIB_SORT = "s_lib_sort"
+        private const val NO_ID = -1
     }
 }

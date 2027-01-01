@@ -358,7 +358,7 @@ private fun Session(
                         Icon(Icons.Rounded.Done, contentDescription = null, modifier = Modifier.size(18.dp),
                             tint = CorrectGreen)
                         Spacer(Modifier.width(6.dp))
-                        Text("I was right — count it as correct", color = CorrectGreen)
+                        Text("I was right", color = CorrectGreen)
                     }
                     else -> Text(
                         "Press send or tap the card to continue",

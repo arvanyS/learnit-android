@@ -64,7 +64,7 @@ import com.mctech.learnit.knowledges.ui.Dates
 import com.mctech.learnit.knowledges.ui.DetailRef
 import com.mctech.learnit.knowledges.ui.components.ColorBadge
 import com.mctech.learnit.knowledges.ui.components.Pill
-import com.mctech.learnit.knowledges.ui.inkFor
+import com.mctech.learnit.ui.theme.inkFor
 import com.mctech.learnit.ui.common.ThinProgressBar
 import com.mctech.learnit.ui.theme.CorrectGreen
 import com.mctech.learnit.ui.theme.WrongRed

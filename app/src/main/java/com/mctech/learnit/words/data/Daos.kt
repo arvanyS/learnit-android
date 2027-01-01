@@ -14,7 +14,9 @@ interface DeckDao {
         SELECT d.*,
             (SELECT COUNT(*) FROM cards c WHERE c.deckId = d.id) AS totalCards,
             (SELECT COUNT(*) FROM cards c WHERE c.deckId = d.id AND c.box = 0) AS learnedCards,
-            (SELECT COUNT(*) FROM cards c WHERE c.deckId = d.id AND c.box > 0 AND c.dueDay <= :today) AS dueCards
+            (SELECT COUNT(*) FROM cards c WHERE c.deckId = d.id AND c.box > 0 AND c.dueDay <= :today) AS dueCards,
+            (SELECT COALESCE(MAX(c.box), 0) FROM cards c WHERE c.deckId = d.id AND c.dueDay <= :today) AS topDueBox,
+            (SELECT COALESCE(MAX(c.box), 0) FROM cards c WHERE c.deckId = d.id) AS topUsedBox
         FROM decks d
         ORDER BY MAX(d.lastOpenedAt, d.createdAt) DESC, d.id DESC
         """

@@ -11,6 +11,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -81,28 +83,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mctech.learnit.knowledges.data.Category
 import com.mctech.learnit.knowledges.data.DayLayout
+import com.mctech.learnit.knowledges.data.LibSort
+import com.mctech.learnit.knowledges.data.LibStatus
 import com.mctech.learnit.knowledges.data.ManualReview
+import com.mctech.learnit.knowledges.data.RESULT_AUTO
+import com.mctech.learnit.knowledges.data.RESULT_FAIL
+import com.mctech.learnit.knowledges.data.RESULT_OK
 import com.mctech.learnit.knowledges.data.Schedule
 import com.mctech.learnit.knowledges.data.Stats
 import com.mctech.learnit.knowledges.data.StudySet
 import com.mctech.learnit.knowledges.ui.AppViewModel
 import com.mctech.learnit.knowledges.ui.Dates
 import com.mctech.learnit.knowledges.ui.DetailRef
-import com.mctech.learnit.knowledges.ui.LibSort
-import com.mctech.learnit.knowledges.ui.LibStatus
 import com.mctech.learnit.knowledges.ui.categories.CategoryDialog
+import com.mctech.learnit.knowledges.ui.categories.CategoryOrderList
 import com.mctech.learnit.knowledges.ui.components.ColorBadge
 import com.mctech.learnit.knowledges.ui.components.GroupSurface
 import com.mctech.learnit.knowledges.ui.components.ToolButton
 import com.mctech.learnit.knowledges.ui.components.icon
 import com.mctech.learnit.knowledges.ui.components.label
-import com.mctech.learnit.knowledges.ui.inkFor
+import com.mctech.learnit.ui.theme.inkFor
 import com.mctech.learnit.ui.common.EmptyState
 import com.mctech.learnit.ui.common.IconSegments
 import com.mctech.learnit.ui.common.ThinProgressBar
 import com.mctech.learnit.ui.theme.BrandBrush
 import com.mctech.learnit.ui.theme.CorrectGreen
-import com.mctech.learnit.ui.theme.MissedAmber
 import com.mctech.learnit.ui.theme.WrongRed
 import java.time.LocalDate
 
@@ -131,15 +136,15 @@ private class Section(
     val category: Category? = null,
 )
 
-private fun StudySet.isDue(today: LocalDate, since: LocalDate): Boolean =
-    !Schedule.isMastered(this) && Schedule.nextDue(this, today, since)?.date?.isAfter(today) == false
+private fun StudySet.isDue(today: LocalDate): Boolean =
+    !Schedule.isMastered(this) && Schedule.nextDue(this, today)?.date == today
 
 private fun ManualReview.isDue(today: LocalDate): Boolean =
-    result == 0 && Schedule.parse(date)?.isAfter(today) == false
+    result == 0 && Schedule.parse(date) == today
 
-private fun statusOk(s: StudySet, st: LibStatus, today: LocalDate, since: LocalDate): Boolean = when (st) {
+private fun statusOk(s: StudySet, st: LibStatus, today: LocalDate): Boolean = when (st) {
     LibStatus.ALL -> true
-    LibStatus.DUE -> s.isDue(today, since)
+    LibStatus.DUE -> s.isDue(today)
     LibStatus.LEARNING -> !Schedule.isMastered(s)
     LibStatus.MASTERED -> Schedule.isMastered(s)
     LibStatus.RESTARTED -> s.pastCycles.isNotEmpty()
@@ -172,7 +177,6 @@ fun LibraryTab(vm: AppViewModel) {
     val data = vm.data
     val today = vm.today
     val stats = remember(data, today) { Schedule.stats(data, vm.index, today) }
-    val since = Schedule.parse(data.trackSince) ?: today
     val q = vm.search.trim().lowercase()
     var sheet by remember { mutableStateOf(false) }
     var editCategory by remember { mutableStateOf<Category?>(null) }
@@ -196,11 +200,10 @@ fun LibraryTab(vm: AppViewModel) {
     fun setEntry(s: StudySet): Entry {
         val mastered = Schedule.isMastered(s)
         val done = Schedule.doneInRound(s)
-        val next = if (mastered) null else Schedule.nextDue(s, today, since)
+        val next = if (mastered) null else Schedule.nextDue(s, today)
         val (status, color) = when {
             mastered -> "Mastered" to CorrectGreen
             next == null -> "No reviews left" to scheme.onSurfaceVariant
-            next.date.isBefore(today) -> "Missed · ${Dates.tiny(next.date)}" to MissedAmber
             next.date == today -> "Due today" to scheme.primary
             else -> "Next: ${Dates.relative(next.date, today)}" to scheme.onSurfaceVariant
         }
@@ -215,8 +218,8 @@ fun LibraryTab(vm: AppViewModel) {
     fun manualEntry(r: ManualReview): Entry {
         val d = Schedule.parse(r.date) ?: today
         val (status, color) = when (r.result) {
-            1 -> "Remembered" to CorrectGreen
-            -1 -> "Forgot" to WrongRed
+            RESULT_OK, RESULT_AUTO -> "Remembered" to CorrectGreen
+            RESULT_FAIL -> "Forgot" to WrongRed
             else -> Dates.relative(d, today) to if (d.isAfter(today)) scheme.onSurfaceVariant else scheme.primary
         }
         return Entry(
@@ -229,12 +232,12 @@ fun LibraryTab(vm: AppViewModel) {
 
     val sorter: Comparator<StudySet> = when (vm.libSort) {
         LibSort.NEXT -> compareBy<StudySet> { Schedule.isMastered(it) }
-            .thenBy { Schedule.nextDue(it, today, since)?.date ?: LocalDate.MAX }
+            .thenBy { Schedule.nextDue(it, today)?.date ?: LocalDate.MAX }
         LibSort.NAME -> compareBy { it.name.lowercase() }
         LibSort.PROGRESS -> compareByDescending<StudySet> { Schedule.doneInRound(it) }.thenBy { it.name.lowercase() }
         LibSort.NEWEST -> compareByDescending { it.id }
     }
-    val sets = data.sets.filter { hit(it.name, it.details, it.categoryId) && statusOk(it, vm.libStatus, today, since) }
+    val sets = data.sets.filter { hit(it.name, it.details, it.categoryId) && statusOk(it, vm.libStatus, today) }
     val manual = data.manualReviews
         .filter { hit(it.name, it.details, it.categoryId) && statusOk(it, vm.libStatus, today) }
         .sortedWith(if (vm.libSort == LibSort.NAME) compareBy { it.name.lowercase() } else compareBy { it.date })
@@ -342,7 +345,11 @@ fun LibraryTab(vm: AppViewModel) {
         }
     }
 
-    if (sheet) FilterSheet(vm, data.sets, data.manualReviews, today, since, onDismiss = { sheet = false })
+    if (sheet) FilterSheet(
+        vm, data.sets, data.manualReviews, today,
+        onEditCategory = { editCategory = it },
+        onDismiss = { sheet = false },
+    )
 
     // Edit category on long-press.
     editCategory?.let { c ->
@@ -351,6 +358,7 @@ fun LibraryTab(vm: AppViewModel) {
             defaultColor = c.color,
             usedColors = data.categories.filter { it.id != c.id }.map { it.color },
             onDismiss = { editCategory = null },
+            onDelete = { vm.deleteCategory(c.id); editCategory = null },
         ) { name, emoji, color, reviews ->
             vm.saveCategory(c.id, name, emoji, color, reviews)
             editCategory = null
@@ -442,7 +450,7 @@ private fun FilterSheet(
     allSets: List<StudySet>,
     allManual: List<ManualReview>,
     today: LocalDate,
-    since: LocalDate,
+    onEditCategory: (Category) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -450,6 +458,7 @@ private fun FilterSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -470,8 +479,8 @@ private fun FilterSheet(
             SheetSection("Status") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LibStatus.entries.forEach { st ->
-                        val n = allSets.count { statusOk(it, st, today, since) } + allManual.count { statusOk(it, st,
-                            today) }
+                        val n = allSets.count { statusOk(it, st, today) } +
+                            allManual.count { statusOk(it, st, today) }
                         SheetChip("${st.title()} · $n", vm.libStatus == st) { vm.libStatus = st }
                     }
                 }
@@ -481,6 +490,11 @@ private fun FilterSheet(
                     LibSort.entries.forEach { so ->
                         SheetChip(so.title(), vm.libSort == so) { vm.libSort = so }
                     }
+                }
+            }
+            if (vm.data.categories.isNotEmpty()) {
+                SheetSection("Category order · tap to edit") {
+                    CategoryOrderList(vm.data.categories, vm::moveCategory, onEditCategory)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

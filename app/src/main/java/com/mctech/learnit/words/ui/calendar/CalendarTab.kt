@@ -79,9 +79,11 @@ private data class DayData(
 
 @Composable
 fun CalendarTab(onReview: (box: Int) -> Unit) {
-    val vm = appViewModel { c -> CalendarViewModel(c.repository, createSavedStateHandle()) }
+    val vm = appViewModel { c -> CalendarViewModel(c.repository, c.settings, createSavedStateHandle()) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val savedMode by vm.mode.collectAsStateWithLifecycle()
     val s = state ?: return Box(Modifier.fillMaxSize())
+    val currentMode = savedMode ?: return Box(Modifier.fillMaxSize())
     val snack = rememberSnack()
     val onBoxClick: (DueBox, Long) -> Unit = { box, day ->
         val active = activeBox(s.dayBoxes)
@@ -95,7 +97,7 @@ fun CalendarTab(onReview: (box: Int) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = s.mode,
+            targetState = currentMode,
             transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) },
             label = "calendarMode",
             modifier = Modifier.weight(1f),

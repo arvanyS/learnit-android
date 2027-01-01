@@ -1,6 +1,5 @@
 package com.mctech.learnit.ui.settings
 
-import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,36 +15,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,34 +43,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mctech.learnit.data.ThemeMode
-import com.mctech.learnit.knowledges.data.Schedule
-import com.mctech.learnit.knowledges.reminder.Reminders
 import com.mctech.learnit.knowledges.ui.AppViewModel
 import com.mctech.learnit.ui.appViewModel
 import com.mctech.learnit.ui.common.AppTopBar
 import com.mctech.learnit.ui.common.LocalSnackbar
 import com.mctech.learnit.ui.common.rememberSnack
 import com.mctech.learnit.words.domain.Leitner
-import com.mctech.learnit.words.ui.components.BoxBadge
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(knowledges: AppViewModel, onBack: () -> Unit, onCategories: () -> Unit) {
+fun SettingsScreen(knowledges: AppViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val vm = appViewModel { c -> SettingsViewModel(context.applicationContext, c.settings, c.backup) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    val k = knowledges.settings
     val snack = rememberSnack()
     var confirmImport by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.messages.collect { snack(it) } }
 
@@ -93,10 +80,8 @@ fun SettingsScreen(knowledges: AppViewModel, onBack: () -> Unit, onCategories: (
             vm.importAll(uri, knowledges::canImportJson, knowledges::importJson) { knowledges.data.sets.size }
         }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        knowledges.updateSettings(knowledges.settings.copy(reminderOn = granted))
-    }
     val today = LocalDate.now()
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 
     Scaffold(
         topBar = { AppTopBar(title = "Settings", onBack = onBack) },
@@ -133,30 +118,14 @@ fun SettingsScreen(knowledges: AppViewModel, onBack: () -> Unit, onCategories: (
                         Icons.Rounded.SkipNext, "Auto-advance", "Next card shortly after the meaning is shown",
                         settings.autoAdvance, vm::setAutoAdvance,
                     )
+                    ReminderRows(settings.wordsReminder, vm::setWordsReminder)
                 }
             }
             item {
                 Group("Knowledges") {
-                    SwitchRow(Icons.Rounded.Notifications, "Daily reminder", "Only when something is waiting",
-                        k.reminderOn) { on ->
-                        if (on && Build.VERSION.SDK_INT >= 33 && !Reminders.canNotify(context)) {
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            knowledges.updateSettings(k.copy(reminderOn = on))
-                        }
+                    ReminderRows(knowledges.settings.reminder) {
+                        knowledges.updateSettings(knowledges.settings.copy(reminder = it))
                     }
-                    ActionRow(
-                        Icons.Rounded.AccessTime, "Reminder time", "%02d:%02d".format(k.reminderHour, k.reminderMinute),
-                        enabled = k.reminderOn,
-                    ) { showTime = true }
-                    SwitchRow(
-                        Icons.Rounded.History, "Show missed reviews", "Unmarked reviews from earlier days appear on today",
-                        k.showMissed,
-                    ) { knowledges.updateSettings(k.copy(showMissed = it)) }
-                    ActionRow(
-                        Icons.Rounded.Category, "Categories",
-                        "${knowledges.data.categories.size} categories · add, rename, color, reorder", onClick = onCategories,
-                    )
                 }
             }
             item {
@@ -174,41 +143,25 @@ fun SettingsScreen(knowledges: AppViewModel, onBack: () -> Unit, onCategories: (
             }
             item {
                 Group("How it works") {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Hint("Words — know a word → one box up. Miss it → back to Box 1. Pass the last box → Learned.")
-                        (1..8).forEach { box ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                BoxBadge(box, size = 26.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Box $box", style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.width(60.dp))
-                                Hint(Leitner.intervalLabel(box))
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Hint(
-                            "Knowledges — a learning day and ${Schedule.DEFAULT_REVIEWS} reviews. ✓ keeps the round " +
-                                "going, ✗ starts the set over from today. Remember them all → mastered 🏆."
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Method(
+                            "Spaced Repetition",
+                            "You review each piece of information at growing intervals (after 1, 2, 4 days…). " +
+                                "When your brain recalls something it was about to forget, it remembers it " +
+                                "more strongly.",
                         )
-                        Schedule.BASE_OFFSETS.forEachIndexed { i, off ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Review ${i + 1}", style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.width(86.dp))
-                                Hint("+$off ${if (off == 1) "day" else "days"}")
-                            }
-                        }
-                        Hint(
-                            "Need more? Add up to ${Schedule.MAX_REVIEWS - Schedule.DEFAULT_REVIEWS} extra reviews " +
-                                "for a category or a single set — each gap doubles: " +
-                                Schedule.offsets(Schedule.MAX_REVIEWS).drop(Schedule.DEFAULT_REVIEWS)
-                                    .joinToString(", ") { "+$it" } + " days."
+                        Method(
+                            "Leitner Method",
+                            "A method built on spaced repetition. Know a word and it moves up one box. " +
+                                "Miss it and it goes back to the first box. Words in higher boxes show up " +
+                                "less often. Once a word passes the last box, it counts as Learned.",
                         )
                     }
                 }
             }
             item {
                 Text(
-                    "Learnit · version 1.0",
+                    "Learnit · version $version",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -236,24 +189,6 @@ fun SettingsScreen(knowledges: AppViewModel, onBack: () -> Unit, onCategories: (
             dismissButton = { TextButton(onClick = { confirmImport = false }) { Text("Cancel") } },
         )
     }
-
-    if (showTime) {
-        val state = rememberTimePickerState(initialHour = k.reminderHour, initialMinute = k.reminderMinute,
-            is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { showTime = false },
-            title = { Text("Reminder time") },
-            text = { TimePicker(state = state) },
-            confirmButton = {
-                TextButton(onClick = {
-                    knowledges.updateSettings(knowledges.settings.copy(reminderHour = state.hour,
-                        reminderMinute = state.minute))
-                    showTime = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancel") } },
-        )
-    }
 }
 
 @Composable
@@ -274,9 +209,19 @@ private fun Group(title: String, content: @Composable () -> Unit) {
     }
 }
 
+/** Bold name, then its explanation. */
 @Composable
-private fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Method(name: String, text: String) {
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
+                append("$name: ")
+            }
+            append(text)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -299,35 +244,5 @@ private fun ThemeTile(label: String, icon: ImageVector, selected: Boolean, modif
             Spacer(Modifier.height(6.dp))
             Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
         }
-    }
-}
-
-@Composable
-private fun SwitchRow(icon: ImageVector, title: String, subtitle: String, checked: Boolean,
-    onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.padding(vertical = 2.dp),
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ActionRow(icon: ImageVector, title: String, subtitle: String, enabled: Boolean = true,
-    onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, color = Color.Transparent) {
-        ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = { Text(subtitle) },
-            leadingContent = {
-                Icon(icon, null, tint = if (enabled) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.5f))
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
     }
 }

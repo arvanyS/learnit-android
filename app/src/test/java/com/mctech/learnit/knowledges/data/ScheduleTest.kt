@@ -39,27 +39,35 @@ class ScheduleTest {
     }
 
     @Test
-    fun overdueShowsOnlyLatestMissedPerSet() {
-        val set = StudySet(1, "A", 0, iso(0))
-        val data = AppData(sets = listOf(set), trackSince = iso(0))
-        val today = d0.plusDays(10) // +1, +3, +7 all missed
-        val od = Schedule.overdue(data, today)
-        assertEquals(1, od.size)
-        assertEquals(7, od.single().offset)
+    fun missedReviewsAreMarkedAutomatically() {
+        val set = StudySet(1, "A", 0, iso(0), results = mapOf(iso(1) to RESULT_OK))
+        val manual = ManualReview(2, "M", 0, iso(4))
+        val data = AppData(sets = listOf(set), manualReviews = listOf(manual), trackSince = iso(0))
+        val settled = Schedule.settleMissed(data, d0.plusDays(7)) // +3 missed, +7 is today
+        assertEquals(
+            mapOf(iso(1) to RESULT_OK, iso(3) to RESULT_AUTO),
+            settled.sets.single().results,
+        )
+        assertEquals(RESULT_AUTO, settled.manualReviews.single().result)
+        assertEquals(2, Schedule.doneInRound(settled.sets.single()))
+        assertEquals(7, Schedule.nextDue(settled.sets.single(), d0.plusDays(7))?.offset)
     }
 
     @Test
-    fun overdueIgnoresOlderWhenLaterIsMarked() {
-        val set = StudySet(1, "A", 0, iso(0), results = mapOf(iso(7) to RESULT_OK))
-        val data = AppData(sets = listOf(set), trackSince = iso(0))
-        assertTrue(Schedule.overdue(data, d0.plusDays(10)).isEmpty())
+    fun settlingKeepsForgottenAndOlderReviews() {
+        val set = StudySet(1, "A", 0, iso(0), results = mapOf(iso(7) to RESULT_FAIL))
+        val data = AppData(sets = listOf(set), trackSince = iso(3))
+        val settled = Schedule.settleMissed(data, d0.plusDays(10)).sets.single()
+        assertEquals(mapOf(iso(7) to RESULT_FAIL, iso(3) to RESULT_AUTO), settled.results)
     }
 
     @Test
-    fun overdueRespectsTrackSince() {
-        val set = StudySet(1, "A", 0, iso(0))
-        val data = AppData(sets = listOf(set), trackSince = iso(9))
-        assertTrue(Schedule.overdue(data, d0.plusDays(10)).isEmpty())
+    fun autoMarksDoNotCountForStreakOrRecall() {
+        val set = StudySet(1, "A", 0, iso(0), results = mapOf(iso(1) to RESULT_OK, iso(3) to RESULT_AUTO))
+        val data = AppData(sets = listOf(set), trackSince = iso(0))
+        val st = Schedule.stats(data, Schedule.buildIndex(data), d0.plusDays(5))
+        assertEquals(0, st.streak)
+        assertEquals(1, st.remembered)
     }
 
     @Test

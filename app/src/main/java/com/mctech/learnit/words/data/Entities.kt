@@ -13,6 +13,7 @@ data class DeckEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val emoji: String,
+    /** Preset index, or ARGB when negative. */
     val colorIndex: Int,
     val boxCount: Int,
     /** Box schedule anchor day. */
@@ -79,4 +80,8 @@ data class DeckWithStats(
     val totalCards: Int,
     val learnedCards: Int,
     val dueCards: Int,
+    /** Highest box due today; 0 = none. */
+    val topDueBox: Int,
+    /** Highest box with words. */
+    val topUsedBox: Int,
 )

@@ -66,7 +66,7 @@ fun DeckScreen(
     val deck by vm.deck.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // Same instance as the calendar tab
-    val calendarVm = appViewModel { c -> CalendarViewModel(c.repository, createSavedStateHandle()) }
+    val calendarVm = appViewModel { c -> CalendarViewModel(c.repository, c.settings, createSavedStateHandle()) }
     val calendarMode by calendarVm.mode.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -76,7 +76,9 @@ fun DeckScreen(
                     visible = tab == 0,
                     enter = fadeIn() + scaleIn(initialScale = 0.8f),
                     exit = fadeOut() + scaleOut(targetScale = 0.8f),
-                ) { CalendarModeToggle(calendarMode, calendarVm::setMode, Modifier.padding(end = 12.dp)) }
+                ) {
+                    calendarMode?.let { CalendarModeToggle(it, calendarVm::setMode, Modifier.padding(end = 12.dp)) }
+                }
             }
         },
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },

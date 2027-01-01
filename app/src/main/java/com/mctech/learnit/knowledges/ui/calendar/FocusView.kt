@@ -81,10 +81,9 @@ import com.mctech.learnit.knowledges.ui.editor.richAnnotated
 import com.mctech.learnit.knowledges.ui.components.Pill
 import com.mctech.learnit.knowledges.ui.components.groupByCategory
 import com.mctech.learnit.knowledges.ui.components.kindLabel
-import com.mctech.learnit.knowledges.ui.inkFor
+import com.mctech.learnit.ui.theme.inkFor
 import com.mctech.learnit.ui.common.ThinProgressBar
 import com.mctech.learnit.ui.theme.CorrectGreen
-import com.mctech.learnit.ui.theme.MissedAmber
 import com.mctech.learnit.ui.theme.WrongRed
 import java.time.LocalDate
 import kotlin.math.abs
@@ -110,8 +109,7 @@ fun FocusView(vm: AppViewModel, day: LocalDate, modifier: Modifier = Modifier) {
     }
 
     val items = vm.itemsFor(day)
-    val missed = if (day == today) vm.missed() else emptyList()
-    val markable = (missed + groupByCategory(items, vm.data.categories).flatMap { it.items })
+    val markable = groupByCategory(items, vm.data.categories).flatMap { it.items }
         .filter { it.status == Status.PENDING && it.current }
 
     var deferred by remember(day) { mutableStateOf(listOf<String>()) }
@@ -122,9 +120,7 @@ fun FocusView(vm: AppViewModel, day: LocalDate, modifier: Modifier = Modifier) {
         deferred.mapNotNull { k -> markable.find { it.key == k } }
     val current = ordered.find { it.key == prefer } ?: ordered.firstOrNull()
 
-    // Count missed marked here.
-    val dayKeys = items.mapTo(HashSet()) { it.key }
-    val done = items.count { it.status != Status.PENDING } + history.count { it.second !in dayKeys }
+    val done = items.count { it.status != Status.PENDING }
     val remaining = markable.size
 
     fun act(item: DayItem, ok: Boolean) {
@@ -185,7 +181,6 @@ fun FocusView(vm: AppViewModel, day: LocalDate, modifier: Modifier = Modifier) {
                     SwipeCard(
                         item = item,
                         vm = vm,
-                        isMissed = item.date != day,
                         onSwipe = { ok -> act(item, ok) },
                     )
                 }
@@ -242,7 +237,7 @@ fun FocusView(vm: AppViewModel, day: LocalDate, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SwipeCard(item: DayItem, vm: AppViewModel, isMissed: Boolean, onSwipe: (Boolean) -> Unit) {
+private fun SwipeCard(item: DayItem, vm: AppViewModel, onSwipe: (Boolean) -> Unit) {
     val offset = remember(item.key) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -374,11 +369,7 @@ private fun SwipeCard(item: DayItem, vm: AppViewModel, isMissed: Boolean, onSwip
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (isMissed) Pill("Missed · ${Dates.relative(item.date, vm.today).lowercase()}", MissedAmber)
-                        if (item.isLastReview) Pill("🏆 Last review",
-                            CorrectGreen)
-                    }
+                    if (item.isLastReview) Pill("🏆 Last review", CorrectGreen)
                     if (!details.isNullOrBlank()) {
                         Spacer(Modifier.height(14.dp))
                         // Details fill the card.

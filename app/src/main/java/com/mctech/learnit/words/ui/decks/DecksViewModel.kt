@@ -19,12 +19,14 @@ class DecksViewModel(private val repo: LeitnerRepository) : ViewModel() {
         .flatMapLatest { repo.observeDecks(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun createDeck(name: String, emoji: String, colorIndex: Int) {
-        viewModelScope.launch { repo.createDeck(name, emoji, colorIndex) }
+    fun createDeck(name: String, emoji: String, colorIndex: Int, boxCount: Int) {
+        viewModelScope.launch { repo.createDeck(name, emoji, colorIndex, boxCount) }
     }
 
-    fun updateDeck(deck: DeckEntity, name: String, emoji: String, colorIndex: Int) {
-        viewModelScope.launch { repo.updateDeck(deck.copy(name = name, emoji = emoji, colorIndex = colorIndex)) }
+    fun updateDeck(deck: DeckEntity, name: String, emoji: String, colorIndex: Int, boxCount: Int) {
+        viewModelScope.launch {
+            repo.updateDeck(deck.copy(name = name, emoji = emoji, colorIndex = colorIndex, boxCount = boxCount))
+        }
     }
 
     fun deleteDeck(id: Long) {

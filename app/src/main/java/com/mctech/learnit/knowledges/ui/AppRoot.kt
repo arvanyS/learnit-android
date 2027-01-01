@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mctech.learnit.knowledges.data.HomeTab
 import com.mctech.learnit.knowledges.ui.calendar.CalendarTab
 import com.mctech.learnit.knowledges.ui.editor.EditorScreen
 import com.mctech.learnit.knowledges.ui.item.ItemSheet
@@ -69,7 +70,6 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
     }
 
     BackHandler(enabled = vm.backStack.size > 1) { vm.pop() }
-    BackHandler(enabled = vm.backStack.size == 1 && vm.tab != HomeTab.CALENDAR) { vm.tab = HomeTab.CALENDAR }
 
     AnimatedContent(
         targetState = vm.screen,

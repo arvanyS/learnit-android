@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
@@ -46,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,13 +64,10 @@ import com.mctech.learnit.knowledges.data.DayItem
 import com.mctech.learnit.knowledges.data.DayLayout
 import com.mctech.learnit.knowledges.data.ItemKind
 import com.mctech.learnit.knowledges.data.Status
-import com.mctech.learnit.knowledges.ui.Dates
-import com.mctech.learnit.knowledges.ui.inkFor
+import com.mctech.learnit.ui.theme.inkFor
 import com.mctech.learnit.ui.common.ThinProgressBar
 import com.mctech.learnit.ui.theme.CorrectGreen
-import com.mctech.learnit.ui.theme.MissedAmber
 import com.mctech.learnit.ui.theme.WrongRed
-import com.mctech.learnit.ui.theme.darker
 import java.time.LocalDate
 
 /** A day's items in one category. */
@@ -107,8 +102,6 @@ class RowActions(
     val onMark: (DayItem, Boolean) -> Unit,
     val onOpen: (DayItem) -> Unit,
 )
-
-const val MISSED_KEY = "missed"
 
 /** One category group. */
 @Composable
@@ -148,47 +141,6 @@ fun CategoryGroupCard(
         },
         items = items,
         actions = actions,
-        showDate = false,
-        collapsed = collapsed,
-        onToggle = onToggle,
-        modifier = modifier,
-    )
-}
-
-/** Missed reviews card. */
-@Composable
-fun MissedCard(
-    items: List<DayItem>,
-    actions: RowActions,
-    style: DayLayout,
-    collapsed: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ItemGroup(
-        style = style,
-        title = "Missed reviews",
-        subtitle = "${items.size} ${if (items.size == 1) "set" else "sets"} from earlier days · catch up now",
-        counter = items.size.toString(),
-        allDone = false,
-        progress = null,
-        accent = MissedAmber,
-        track = MissedAmber.copy(alpha = 0.16f),
-        leading = { size ->
-            Box(
-                Modifier
-                    .size(size)
-                    .clip(RoundedCornerShape(size * 0.32f))
-                    .background(Brush.linearGradient(listOf(MissedAmber, MissedAmber.darker(0.25f)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.History, contentDescription = null, tint = Color.White,
-                    modifier = Modifier.size(size * 0.6f))
-            }
-        },
-        items = items,
-        actions = actions,
-        showDate = true,
         collapsed = collapsed,
         onToggle = onToggle,
         modifier = modifier,
@@ -202,13 +154,12 @@ private fun ItemGroup(
     subtitle: String,
     counter: String,
     allDone: Boolean,
-    progress: Float?,
+    progress: Float,
     accent: Color,
     track: Color,
     leading: @Composable (Dp) -> Unit,
     items: List<DayItem>,
     actions: RowActions,
-    showDate: Boolean,
     collapsed: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -265,15 +216,13 @@ private fun ItemGroup(
                     .rotate(chevron),
             )
         }
-        if (progress != null) {
-            ThinProgressBar(
-                fraction = progress,
-                color = accent,
-                trackColor = track,
-                height = if (slim) 3.dp else 4.dp,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
+        ThinProgressBar(
+            fraction = progress,
+            color = accent,
+            trackColor = track,
+            height = if (slim) 3.dp else 4.dp,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
         AnimatedVisibility(
             visible = !collapsed,
             enter = fadeIn() + expandVertically(),
@@ -281,7 +230,7 @@ private fun ItemGroup(
         ) {
             Column {
                 when (style) {
-                    DayLayout.GRID -> ItemGrid(items, actions, showDate)
+                    DayLayout.GRID -> ItemGrid(items, actions)
                     DayLayout.COMPACT -> {
                         Spacer(Modifier.height(4.dp))
                         items.forEachIndexed { i, item ->
@@ -289,7 +238,7 @@ private fun ItemGroup(
                                 Modifier.padding(start = 50.dp, end = 12.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                             )
-                            CompactRow(item, actions, showDate)
+                            CompactRow(item, actions)
                         }
                         Spacer(Modifier.height(4.dp))
                     }
@@ -300,14 +249,14 @@ private fun ItemGroup(
                                 Modifier.padding(start = 62.dp, end = 16.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                             )
-                            ItemRow(item, actions, showDate)
+                            ItemRow(item, actions)
                         }
                         Spacer(Modifier.height(6.dp))
                     }
                 }
             }
         }
-        if (collapsed && progress != null) Spacer(Modifier.height(10.dp))
+        if (collapsed) Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -371,7 +320,7 @@ fun StepMark(item: DayItem, size: Dp = 36.dp) {
 }
 
 @Composable
-fun ItemRow(item: DayItem, actions: RowActions, showDate: Boolean) {
+fun ItemRow(item: DayItem, actions: RowActions) {
     val scheme = MaterialTheme.colorScheme
     val cat = actions.category(item.categoryId)
     Row(
@@ -402,7 +351,6 @@ fun ItemRow(item: DayItem, actions: RowActions, showDate: Boolean) {
                     }
                     Status.PENDING -> append(kindLabel(item))
                 }
-                if (showDate) append(" · ${Dates.relative(item.date, actions.today)}")
                 if (cat != null) append(" · ${cat.emoji} ${cat.name}")
                 if (item.round > 1 && item.kind == ItemKind.REVIEW && item.status == Status.PENDING) {
                     append(" · round ${item.round}")
@@ -423,7 +371,7 @@ fun ItemRow(item: DayItem, actions: RowActions, showDate: Boolean) {
 
 /** Compact row. */
 @Composable
-fun CompactRow(item: DayItem, actions: RowActions, showDate: Boolean) {
+fun CompactRow(item: DayItem, actions: RowActions) {
     val scheme = MaterialTheme.colorScheme
     val cat = actions.category(item.categoryId)
     val pending = item.status == Status.PENDING
@@ -447,14 +395,6 @@ fun CompactRow(item: DayItem, actions: RowActions, showDate: Boolean) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (showDate) {
-                Text(
-                    Dates.relative(item.date, actions.today),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
         }
         if (cat != null) {
             Text(cat.emoji, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
@@ -466,13 +406,13 @@ fun CompactRow(item: DayItem, actions: RowActions, showDate: Boolean) {
 
 /** Grid tiles. */
 @Composable
-private fun ItemGrid(items: List<DayItem>, actions: RowActions, showDate: Boolean) {
+private fun ItemGrid(items: List<DayItem>, actions: RowActions) {
     BoxWithConstraints(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
         val columns = (maxWidth / 100.dp).toInt().coerceIn(2, 6)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { GridTile(it, actions, showDate, Modifier.weight(1f)) }
+                    row.forEach { GridTile(it, actions, Modifier.weight(1f)) }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -481,7 +421,7 @@ private fun ItemGrid(items: List<DayItem>, actions: RowActions, showDate: Boolea
 }
 
 @Composable
-private fun GridTile(item: DayItem, actions: RowActions, showDate: Boolean, modifier: Modifier = Modifier) {
+private fun GridTile(item: DayItem, actions: RowActions, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val pending = item.status == Status.PENDING
     Column(
@@ -501,14 +441,6 @@ private fun GridTile(item: DayItem, actions: RowActions, showDate: Boolean, modi
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (showDate) {
-            Text(
-                Dates.relative(item.date, actions.today),
-                style = MaterialTheme.typography.labelSmall,
-                color = MissedAmber,
-                maxLines = 1,
-            )
-        }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepMark(item, 24.dp)

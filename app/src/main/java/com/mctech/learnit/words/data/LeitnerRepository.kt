@@ -19,13 +19,13 @@ class LeitnerRepository(private val db: AppDatabase) {
 
     suspend fun getDeck(id: Long): DeckEntity? = decks.getDeck(id)
 
-    suspend fun createDeck(name: String, emoji: String, colorIndex: Int): Long =
+    suspend fun createDeck(name: String, emoji: String, colorIndex: Int, boxCount: Int): Long =
         decks.insert(
             DeckEntity(
                 name = name,
                 emoji = emoji,
                 colorIndex = colorIndex,
-                boxCount = Leitner.DEFAULT_BOX_COUNT,
+                boxCount = boxCount,
                 startDay = DayClock.today(),
                 createdAt = System.currentTimeMillis(),
             )

@@ -22,6 +22,8 @@ data class DayItem(
     /** Active round. */
     val current: Boolean,
     val status: Status,
+    /** Marked automatically. */
+    val auto: Boolean = false,
 ) {
     val key: String get() = if (kind == ItemKind.MANUAL) "m$setId" else "s$setId-$date"
     val offset: Int? get() = if (kind == ItemKind.REVIEW) Schedule.offset(step) else null
@@ -58,10 +60,12 @@ object Schedule {
     fun parse(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     private fun status(r: Int?): Status = when (r) {
-        RESULT_OK -> Status.DONE
+        RESULT_OK, RESULT_AUTO -> Status.DONE
         RESULT_FAIL -> Status.FAILED
         else -> Status.PENDING
     }
+
+    private fun isOk(r: Int?): Boolean = status(r) == Status.DONE
 
     val itemOrder: Comparator<DayItem> = compareBy({ it.kind.ordinal }, { it.step }, { it.name.lowercase() })
 
@@ -70,10 +74,11 @@ object Schedule {
         val offsets = offsets(set.reviewCount)
         val out = ArrayList<DayItem>(offsets.size + 1)
         fun add(date: LocalDate, kind: ItemKind, step: Int, round: Int, current: Boolean) {
+            val result = set.results[date.toString()]
             out += DayItem(
                 setId = set.id, kind = kind, name = set.name, color = set.color,
                 categoryId = set.categoryId, date = date, step = step, steps = offsets.size, round = round,
-                current = current, status = status(set.results[date.toString()]),
+                current = current, status = status(result), auto = result == RESULT_AUTO,
             )
         }
         set.pastCycles.forEachIndexed { i, pc ->
@@ -99,7 +104,7 @@ object Schedule {
         return DayItem(
             setId = r.id, kind = ItemKind.MANUAL, name = r.name, color = r.color,
             categoryId = r.categoryId, date = d, step = 0, steps = 0, round = 1, current = true,
-            status = status(r.result.takeIf { it != 0 }),
+            status = status(r.result), auto = r.result == RESULT_AUTO,
         )
     }
 
@@ -112,69 +117,56 @@ object Schedule {
         return map
     }
 
-    /** Latest missed review per set. */
-    fun overdue(data: AppData, today: LocalDate): List<DayItem> {
+    /** Marks missed reviews as remembered. */
+    fun settleMissed(data: AppData, today: LocalDate): AppData {
         val since = parse(data.trackSince) ?: today
-        val out = ArrayList<DayItem>()
-        for (set in data.sets) {
-            val reviews = marks(set).filter { m ->
-                m.current && m.kind == ItemKind.REVIEW && !m.date.isAfter(today) && !m.date.isBefore(since)
-            }
-            // Later marks supersede older ones.
-            val lastMarked = reviews.lastOrNull { it.status != Status.PENDING }?.date
-            reviews.lastOrNull { m ->
-                m.status == Status.PENDING && m.date.isBefore(today) &&
-                    (lastMarked == null || m.date.isAfter(lastMarked))
-            }?.let { out += it }
-        }
-        for (r in data.manualReviews) {
-            val m = manualItem(r) ?: continue
-            if (m.status == Status.PENDING && m.date.isBefore(today) && !m.date.isBefore(since)) out += m
-        }
-        out.sortWith(compareBy<DayItem> { it.date }.then(itemOrder))
-        return out
+        fun missed(m: DayItem) = m.isReviewLike && m.status == Status.PENDING &&
+            m.date.isBefore(today) && !m.date.isBefore(since)
+        return data.copy(
+            sets = data.sets.map { set ->
+                val open = marks(set).filter(::missed)
+                if (open.isEmpty()) set
+                else set.copy(results = set.results + open.associate { it.date.toString() to RESULT_AUTO })
+            },
+            manualReviews = data.manualReviews.map { r ->
+                if (manualItem(r)?.let(::missed) == true) r.copy(result = RESULT_AUTO) else r
+            },
+        )
     }
 
     fun isMastered(set: StudySet): Boolean {
         val start = parse(set.currentStart) ?: return false
-        return set.results[start.plusDays(offsets(set.reviewCount).last().toLong()).toString()] == RESULT_OK
+        return isOk(set.results[start.plusDays(offsets(set.reviewCount).last().toLong()).toString()])
     }
 
     /** Reviews remembered this round. */
     fun doneInRound(set: StudySet): Int {
         val start = parse(set.currentStart) ?: return 0
-        return offsets(set.reviewCount).count { set.results[start.plusDays(it.toLong()).toString()] == RESULT_OK }
+        return offsets(set.reviewCount).count { isOk(set.results[start.plusDays(it.toLong()).toString()]) }
     }
 
     /** Next review to do. */
-    fun nextDue(set: StudySet, today: LocalDate, since: LocalDate): DayItem? =
+    fun nextDue(set: StudySet, today: LocalDate): DayItem? =
         marks(set).firstOrNull {
-            it.current && it.kind == ItemKind.REVIEW && it.status == Status.PENDING &&
-                (!it.date.isBefore(today) || !it.date.isBefore(since))
+            it.current && it.kind == ItemKind.REVIEW && it.status == Status.PENDING && !it.date.isBefore(today)
         }
 
-    /** Today's open reviews and new sets. */
-    fun pendingToday(data: AppData, today: LocalDate, includeMissed: Boolean): Pair<Int, Int> {
-        val idx = buildIndex(data)
-        val items = idx[today].orEmpty()
-        val reviews = items.count { it.isReviewLike && it.current && it.status == Status.PENDING }
-        val learn = items.count { it.kind == ItemKind.LEARN && it.status == Status.PENDING }
-        val missed = if (includeMissed) overdue(data, today).size else 0
-        return (reviews + missed) to learn
-    }
+    /** Open items of a day. */
+    fun pending(index: Map<LocalDate, List<DayItem>>, day: LocalDate): List<DayItem> =
+        index[day].orEmpty().filter { it.current && it.status == Status.PENDING }
 
     fun stats(data: AppData, index: Map<LocalDate, List<DayItem>>, today: LocalDate): Stats {
         var ok = 0
         var fail = 0
         for (list in index.values) for (it in list) {
-            if (!it.isReviewLike) continue
+            if (!it.isReviewLike || it.auto) continue
             when (it.status) {
                 Status.DONE -> ok++
                 Status.FAILED -> fail++
                 Status.PENDING -> Unit
             }
         }
-        // Streak of fully marked days.
+        // Streak of days marked by hand.
         val since = parse(data.trackSince) ?: today
         var streak = 0
         var d = today
@@ -182,7 +174,7 @@ object Schedule {
         while (!d.isBefore(since) && guard < 4000) {
             val due = index[d].orEmpty().filter { it.isReviewLike }
             if (due.isNotEmpty()) {
-                if (due.all { it.status != Status.PENDING }) streak++
+                if (due.all { it.status != Status.PENDING && !it.auto }) streak++
                 else if (d != today) break
             }
             d = d.minusDays(1)
